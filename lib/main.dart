@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
-
-import 'ad_service.dart';
 import 'astro_logic.dart';
+import 'ad_service.dart';
 import 'storage_service.dart';
+import 'ai_service.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -42,8 +42,15 @@ class _HomeScreenState extends State<HomeScreen> {
   DateTime _fecha1 = DateTime(1998, 5, 15);
   DateTime _fecha2 = DateTime(1999, 10, 20);
 
+  bool _cargandoIA = false;
   bool _mostrarResultado = false;
   bool _desbloqueado = false;
+
+  int _porcentajeIA = 0;
+  String _resumenIA = "";
+  String _redFlagsIA = "";
+  String _consejoIA = "";
+
   List<Map<String, dynamic>> _historialLocal = [];
 
   @override
@@ -56,6 +63,41 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _cargarHistorial() async {
     final datos = await StorageService.obtenerHistorial();
     setState(() => _historialLocal = datos);
+  }
+
+  Future<void> _ejecutarAnalisisIA(String signo1, String signo2) async {
+    setState(() {
+      _cargandoIA = true;
+      _mostrarResultado = false;
+      _desbloqueado = false;
+    });
+
+    try {
+      final resultado = await AIService.analizarCompatibilidad(
+        nombre1: _nombre1Ctrl.text.isEmpty ? "Persona 1" : _nombre1Ctrl.text,
+        signo1: signo1,
+        fecha1: "${_fecha1.day}/${_fecha1.month}/${_fecha1.year}",
+        nombre2: _nombre2Ctrl.text.isEmpty ? "Persona 2" : _nombre2Ctrl.text,
+        signo2: signo2,
+        fecha2: "${_fecha2.day}/${_fecha2.month}/${_fecha2.year}",
+      );
+
+      setState(() {
+        _porcentajeIA = resultado['porcentaje'] ?? 75;
+        _resumenIA = resultado['resumen'] ?? "";
+        _redFlagsIA = resultado['red_flags'] ?? "";
+        _consejoIA = resultado['consejo'] ?? "";
+        _mostrarResultado = true;
+      });
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("Error al consultar los astros. Revisa tu internet o API Key.")),
+        );
+      }
+    } finally {
+      setState(() => _cargandoIA = false);
+    }
   }
 
   @override
@@ -74,15 +116,18 @@ class _HomeScreenState extends State<HomeScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // MENÚ MODULAR DE FASES
-            Row(
-              children: [
-                _moduloChip("❤️ Amor", activo: true),
-                const SizedBox(width: 8),
-                _moduloChip("✋ Palma (Pronto)", activo: false),
-                const SizedBox(width: 8),
-                _moduloChip("✨ Lunares (Pronto)", activo: false),
-              ],
+            // MENÚ MODULAR DESLIZABLE (Soluciona el desbordamiento amarillo)
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  _moduloChip("❤️ Amor", activo: true),
+                  const SizedBox(width: 8),
+                  _moduloChip("✋ Palma (Pronto)", activo: false),
+                  const SizedBox(width: 8),
+                  _moduloChip("✨ Lunares (Pronto)", activo: false),
+                ],
+              ),
             ),
             const SizedBox(height: 24),
 
@@ -139,16 +184,17 @@ class _HomeScreenState extends State<HomeScreen> {
                 backgroundColor: const Color(0xFF9D4EDD),
                 padding: const EdgeInsets.symmetric(vertical: 16),
               ),
-              onPressed: () {
-                setState(() {
-                  _mostrarResultado = true;
-                  _desbloqueado = false;
-                });
-              },
-              child: const Text("🔮 Analizar en ZodIAx", style: TextStyle(fontSize: 16, color: Colors.white)),
+              onPressed: _cargandoIA ? null : () => _ejecutarAnalisisIA(signo1, signo2),
+              child: _cargandoIA
+                  ? const SizedBox(
+                      height: 20,
+                      width: 20,
+                      child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                    )
+                  : const Text("🔮 Analizar en ZodIAx", style: TextStyle(fontSize: 16, color: Colors.white)),
             ),
 
-            // TARJETA DE RESULTADO + ANUNCIO RECOMPENSADO
+            // TARJETA DE RESULTADO REAL DE GEMINI + ANUNCIO RECOMPENSADO
             if (_mostrarResultado) ...[
               const SizedBox(height: 24),
               Container(
@@ -163,9 +209,10 @@ class _HomeScreenState extends State<HomeScreen> {
                   children: [
                     Text("$signo1 + $signo2", style: const TextStyle(color: Colors.amber, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 8),
-                    const Text("🔥 Compatibilidad: 87%", style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+                    Text("🔥 Compatibilidad: $_porcentajeIA%",
+                        style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 8),
-                    const Text("Tienen una atracción magnética inmediata, pero chocan cuando ambos intentan tener el control."),
+                    Text(_resumenIA),
                     const Divider(height: 24),
 
                     if (!_desbloqueado) ...[
@@ -184,11 +231,13 @@ class _HomeScreenState extends State<HomeScreen> {
                             _adService.mostrarAnuncio(
                               onRecompensaObtenida: () async {
                                 setState(() => _desbloqueado = true);
-                                // Guarda automáticamente en la memoria local del celular
                                 await StorageService.guardarLectura({
                                   'pareja': '${_nombre1Ctrl.text.isEmpty ? "Tú" : _nombre1Ctrl.text} & ${_nombre2Ctrl.text.isEmpty ? "Crush" : _nombre2Ctrl.text}',
                                   'signos': '$signo1 + $signo2',
-                                  'porcentaje': '87%',
+                                  'porcentaje': '$_porcentajeIA%',
+                                  'resumen': _resumenIA,
+                                  'red_flags': _redFlagsIA,
+                                  'consejo': _consejoIA,
                                 });
                                 _cargarHistorial();
                               },
@@ -198,33 +247,46 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                     ] else ...[
                       const Text("🚩 Red Flags ocultas:", style: TextStyle(fontWeight: FontWeight.bold, color: Colors.redAccent)),
-                      const Text("Eviten discutir por orgullo; uno de los dos suele guardar silencio en lugar de expresar lo que siente."),
+                      Text(_redFlagsIA),
                       const SizedBox(height: 12),
                       const Text("💡 Consejo del destino:", style: TextStyle(fontWeight: FontWeight.bold, color: Colors.greenAccent)),
-                      const Text("La clave para que funcionen a largo plazo es la comunicación directa sin suposiciones."),
-                    ]
+                      Text(_consejoIA),
+],
                   ],
                 ),
               ),
             ],
 
-            // HISTORIAL GUARDADO EN EL CELULAR (SIN INTERNET NI SUPABASE)
+            // HISTORIAL GUARDADO EN EL CELULAR
             if (_historialLocal.isNotEmpty) ...[
               const SizedBox(height: 30),
-              const Text("📜 Tus lecturas guardadas en este celular",
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white70)),
+              const Text(
+                "📜 Tus lecturas guardadas en este celular",
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.white70,
+                ),
+              ),
               const SizedBox(height: 10),
-              ..._historialLocal.map((item) => Card(
-                    color: const Color(0xFF1D1538),
-                    child: ListTile(
-                      leading: const Icon(Icons.favorite, color: Colors.pinkAccent),
-                      title: Text(item['pareja'] ?? ''),
-                      subtitle: Text(item['signos'] ?? ''),
-                      trailing: Text(item['porcentaje'] ?? '',
-                          style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.amber)),
+              ..._historialLocal.map(
+                (item) => Card(
+                  color: const Color(0xFF1D1538),
+                  child: ListTile(
+                    leading: const Icon(Icons.favorite, color: Colors.pinkAccent),
+                    title: Text(item['pareja'] ?? ''),
+                    subtitle: Text(item['signos'] ?? ''),
+                    trailing: Text(
+                      item['porcentaje'] ?? '',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: Colors.amber,
+                      ),
                     ),
-                  )),
-            ]
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
       ),
@@ -233,7 +295,13 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _moduloChip(String texto, {required bool activo}) {
     return Chip(
-      label: Text(texto, style: TextStyle(fontSize: 12, color: activo ? Colors.white : Colors.grey)),
+      label: Text(
+        texto,
+        style: TextStyle(
+          fontSize: 12,
+          color: activo ? Colors.white : Colors.grey,
+        ),
+      ),
       backgroundColor: activo ? const Color(0xFF7B2CBF) : const Color(0xFF1D1538),
     );
   }
