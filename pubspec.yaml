@@ -11,9 +11,9 @@ dependencies:
   flutter:
     sdk: flutter
   cupertino_icons: ^1.0.8
-  google_mobile_ads: ^5.1.0      # Anuncios Recompensados de Google AdMob
-  shared_preferences: ^2.3.2     # Almacenamiento local en el celular (sin Supabase)
-  http: ^1.2.2                   # Conexión futura con la API de IA
+  google_mobile_ads: any         # Descargará la versión más reciente compatible con Gradle 9
+  shared_preferences: ^2.3.2
+  http: ^1.2.2                # Conexión futura con la API de IA
 
 dev_dependencies:
   flutter_test:
