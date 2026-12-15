@@ -3,10 +3,9 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 class AIService {
-static const String _apiKey = String.fromEnvironment('GEMINI_API_KEY');
+  static const String _apiKey = String.fromEnvironment('GEMINI_API_KEY');
 
-
-static Future<Map<String, dynamic>> analizarCompatibilidad({
+  static Future<Map<String, dynamic>> analizarCompatibilidad({
     required String nombre1,
     required String signo1,
     required String fecha1,
@@ -14,7 +13,11 @@ static Future<Map<String, dynamic>> analizarCompatibilidad({
     required String signo2,
     required String fecha2,
   }) async {
-    // Endpoint oficial completo de Gemini
+    if (_apiKey.isEmpty) {
+      throw Exception('GEMINI_API_KEY no fue configurada al compilar la app.');
+    }
+
+    // Endpoint oficial completo de Gemini 2.5 Flash
     final url = Uri.parse(
       'https://googleapis.com',
     );
@@ -37,7 +40,7 @@ Devuelve ÚNICAMENTE un objeto JSON válido (sin texto extra ni bloques markdown
       url,
       headers: {
         'Content-Type': 'application/json',
-        'x-goog-api-key': _apiKey, // Aquí se usa tu clave de Google AI Studio
+        'x-goog-api-key': _apiKey,
       },
       body: jsonEncode({
         "contents": [
