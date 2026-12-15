@@ -19,8 +19,8 @@ class AIService {
 
     // Endpoint oficial completo de Gemini 2.5 Flash
     final url = Uri.parse(
-      'https://googleapis.com',
-    );
+  'https://googleapis.com',
+);
 
     final prompt = '''
 Actúa como un astrólogo moderno, directo y empático. Analiza la compatibilidad amorosa entre:
